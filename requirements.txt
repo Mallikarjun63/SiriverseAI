@@ -1,0 +1,44 @@
+# Siriverse AI — Python Dependencies
+# FastAPI backend for SEBI-compliant AI Financial Advisor
+# Pin all versions for reproducible production builds
+
+# ── Web Framework ───────────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9
+httpx==0.27.0
+
+# ── AI / LLM ────────────────────────────────────────────────────────
+anthropic==0.28.0          # Claude Sonnet — core advisory LLM
+langchain           # Conversation memory + tool calling chains
+langchain-anthropic
+langchain-community
+
+# ── Database ────────────────────────────────────────────────────────
+motor==3.4.0               # Async MongoDB driver (MongoDB Atlas free tier)
+pymongo==4.7.2
+redis==5.0.4               # Session caching + rate limiting
+
+# ── Data & Finance ───────────────────────────────────────────────────
+numpy==1.26.4
+pandas==2.2.2
+scipy==1.13.0              # MPT optimization (Sharpe ratio)
+nsetools==1.0.11           # NSE India stock/index data (free, official)
+
+# ── Language Processing ──────────────────────────────────────────────
+langdetect==1.0.9          # Auto-detect user language
+deep-translator==1.11.4    # Fallback translation layer
+
+# ── Validation & Config ──────────────────────────────────────────────
+pydantic==2.7.1
+pydantic-settings==2.2.1
+python-dotenv==1.0.1
+
+# ── Security & Auth ──────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# ── Observability ────────────────────────────────────────────────────
+structlog==24.1.0
+sentry-sdk[fastapi]==2.3.1
+prometheus-fastapi-instrumentator==7.0.0
