@@ -6,11 +6,15 @@ Author: Siriverse Team
 Version: 1.0.0
 """
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List
 import uvicorn
+import os
+import httpx
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(__file__), "frontend", ".env"))
 
 from advisor_engine import AdvisorEngine
 from risk_profiler import RiskProfiler
@@ -73,6 +77,10 @@ class TaxRequest(BaseModel):
     health_insurance_premium: float = 0.0
     tax_regime: str = "auto"    # "old" | "new" | "auto"
 
+class TTSRequest(BaseModel):
+    text: str
+    language: str = "hi-IN"
+
 
 # ── REST Endpoints ──────────────────────────────────────────────────
 @app.post("/api/chat")
@@ -122,6 +130,32 @@ async def get_market_data(symbol: str):
 @app.get("/api/health")
 async def health():
     return {"status": "healthy", "version": "1.0.0"}
+
+@app.post("/api/tts")
+async def get_tts(req: TTSRequest):
+    """Proxy for Sarvam AI Text-to-Speech"""
+    api_key = os.environ.get("SARVAM_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="SARVAM_API_KEY not configured")
+        
+    url = "https://api.sarvam.ai/text-to-speech"
+    headers = {
+        "api-subscription-key": api_key,
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "inputs": [req.text], # Some versions of the API use inputs array
+        "text": req.text,     # Newer v3 uses text string
+        "target_language_code": req.language,
+        "speaker": "meera",
+        "model": "bulbul:v3"
+    }
+    
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, json=payload, headers=headers, timeout=20.0)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=resp.status_code, detail=f"Sarvam API error: {resp.text}")
+        return resp.json()
 
 
 # ── WebSocket for real-time streaming ──────────────────────────────

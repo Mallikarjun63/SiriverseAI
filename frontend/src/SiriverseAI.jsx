@@ -246,12 +246,50 @@ export default function SiriverseAI() {
   const [language, setLanguage] = useState("en")
   const [showGoals, setShowGoals] = useState(true)
   const [themeMode, setThemeMode] = useState("dark")
+  const [isVoiceEnabled, setIsVoiceEnabled] = useState(true)
   const endRef = useRef(null)
   const inputRef = useRef(null)
 
   const C = THEMES[themeMode]
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior:"smooth" }) }, [messages])
+
+  const getSarvamLangCode = (code) => {
+    const map = {
+      "hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", 
+      "te": "te-IN", "mr": "mr-IN", "bn": "bn-IN",
+      "en": "en-IN", "hl": "hi-IN"
+    }
+    return map[code] || "hi-IN"
+  }
+
+  const playAudio = async (text, lang) => {
+    try {
+      const bcp47 = getSarvamLangCode(lang)
+      // strip markdown for speech
+      const cleanText = text.replace(/\\*\\*/g, "").replace(/[#_*~]/g, "")
+      const res = await fetch("http://localhost:8000/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleanText, language: bcp47 })
+      })
+      const data = await res.json()
+      
+      let base64str = ""
+      if (data.audios && data.audios.length > 0) base64str = data.audios[0]
+      else if (data.audio_base64) base64str = data.audio_base64
+      else if (data.base64_audio) base64str = data.base64_audio
+      else if (data.audio) base64str = data.audio
+      
+      if (base64str) {
+        // Create an audio blob to ensure it plays well
+        const audio = new Audio("data:audio/wav;base64," + base64str)
+        await audio.play()
+      }
+    } catch (e) {
+      console.error("Audio playback failed", e)
+    }
+  }
 
   const send = async (text) => {
     const content = (text || input).trim()
@@ -309,6 +347,11 @@ export default function SiriverseAI() {
 
       const clean = raw.replace(/```portfolio_json[\s\S]*?```/g,"").trim()
       setMessages(prev => [...prev, { role:"assistant", content:clean }])
+      
+      if (isVoiceEnabled) {
+        // play voice slightly after text appears
+        setTimeout(() => playAudio(clean, language), 300)
+      }
     } catch (err) {
       setMessages(prev => [...prev, { role:"assistant", content:`Unable to connect right now. Please check your internet and try again.\n\nError: ${err.message}` }])
     } finally {
@@ -341,6 +384,13 @@ export default function SiriverseAI() {
             ) : (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             )}
+          </button>
+          <button 
+            onClick={() => setIsVoiceEnabled(prev => !prev)} 
+            style={{ background:C.card, color:C.text, border:`1px solid ${C.border}`, borderRadius:8, padding:"6px", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", transition:"background 0.2s", fontSize: 16 }}
+            title={isVoiceEnabled ? "Mute Voice" : "Enable Voice"}
+          >
+            {isVoiceEnabled ? "🔊" : "🔇"}
           </button>
           <select value={language} onChange={e => setLanguage(e.target.value)} style={{ background:C.card, color:C.text, border:`1px solid ${C.border}`, borderRadius:8, padding:"6px 10px", fontSize:12, cursor:"pointer", outline:"none" }}>
             {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
