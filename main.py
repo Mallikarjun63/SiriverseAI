@@ -48,7 +48,7 @@ market_data = MarketDataFetcher()
 
 # ── Request / Response Schemas ──────────────────────────────────────
 class ChatRequest(BaseModel):
-    message: str
+    messages: List[dict]  # Expecting format [{"role": "user", "content": "..."}, ...]
     session_id: str
     language: str = "en"
     user_profile: Optional[dict] = None
@@ -81,13 +81,19 @@ class TTSRequest(BaseModel):
     text: str
     language: str = "hi-IN"
 
+class EmailShareRequest(BaseModel):
+    email: str
+    portfolio: List[dict]
+    sip: float = 0.0
+    tax_saving: float = 0.0
+
 
 # ── REST Endpoints ──────────────────────────────────────────────────
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     """Main conversational endpoint. Returns advisory response + portfolio JSON."""
     response = await advisor.respond(
-        message=req.message,
+        messages=req.messages,
         session_id=req.session_id,
         language=req.language,
         user_profile=req.user_profile
@@ -156,6 +162,63 @@ async def get_tts(req: TTSRequest):
         if resp.status_code != 200:
             raise HTTPException(status_code=resp.status_code, detail=f"Sarvam API error: {resp.text}")
         return resp.json()
+
+@app.post("/api/share-email")
+async def share_email(req: EmailShareRequest):
+    """Send portfolio summary via Email"""
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.mime.multipart import MIMEMultipart
+    
+    sender_email = os.environ.get("SMTP_EMAIL")
+    sender_password = os.environ.get("SMTP_PASSWORD")
+    
+    if not sender_email or not sender_password:
+        raise HTTPException(status_code=500, detail="SMTP credentials not configured on the server")
+        
+    msg = MIMEMultipart()
+    msg['From'] = f"SiriVerse AI <{sender_email}>"
+    msg['To'] = req.email
+    msg['Subject'] = "Your SiriVerse AI Wealth Plan"
+    
+    portfolio_html = "".join([f"<li><b>{item.get('name')}</b>: {item.get('value')}%</li>" for item in req.portfolio])
+    
+    html = f"""
+    <html>
+      <body style="font-family: sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #475569;">Namaste! 🙏 Here is your personalised SiriVerse wealth plan.</h2>
+        
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; padding: 16px; border-radius: 8px;">
+            <h3 style="margin-top: 0;">Asset Allocation</h3>
+            <ul>
+              {portfolio_html}
+            </ul>
+            
+            <h3>Monthly Investment (SIP)</h3>
+            <p>Recommended: <strong style="color: #059669;">₹{req.sip:,.0f}</strong></p>
+            
+            <h3>Potential Tax Savings</h3>
+            <p><strong style="color: #D97706;">₹{req.tax_saving:,.0f}</strong></p>
+        </div>
+        
+        <br>
+        <p style="font-size: 12px; color: #64748B;"><i>⚠️ This is AI-generated guidance. Please consult a SEBI-registered advisor before investing.</i></p>
+      </body>
+    </html>
+    """
+    
+    msg.attach(MIMEText(html, 'html'))
+    
+    try:
+        # Assuming Gmail SMTP for this demo
+        server = smtplib.SMTP('smtp.gmail.com', 587)
+        server.starttls()
+        server.login(sender_email, sender_password)
+        server.send_message(msg)
+        server.quit()
+        return {"status": "success", "message": "Email sent successfully!"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to send email: {str(e)}")
 
 
 # ── WebSocket for real-time streaming ──────────────────────────────

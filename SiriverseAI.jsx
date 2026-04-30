@@ -173,6 +173,33 @@ function ScoreRing({ score, C }) {
 }
 
 function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
+  const [email, setEmail] = useState("")
+  const [showEmailInput, setShowEmailInput] = useState(false)
+  const [emailStatus, setEmailStatus] = useState("")
+
+  const handleEmailShare = async () => {
+    if (!email || !email.includes("@")) {
+      setEmailStatus("Invalid email")
+      return
+    }
+    setEmailStatus("Sending...")
+    try {
+      const res = await fetch("http://localhost:8000/api/share-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, portfolio, sip, tax_saving: taxSaving })
+      })
+      if (res.ok) {
+        setEmailStatus("Sent successfully!")
+        setTimeout(() => { setShowEmailInput(false); setEmail(""); setEmailStatus("") }, 3000)
+      } else {
+        setEmailStatus("Failed to send")
+      }
+    } catch (e) {
+      setEmailStatus("Error")
+    }
+  }
+
   return (
     <div style={{ padding:"14px 16px" }}>
       {portfolio && (
@@ -209,6 +236,35 @@ function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
               <div style={{ background:C.card, borderRadius:8, padding:"10px 12px", border:`1px solid ${C.border}` }}>
                 <div style={{ fontSize:9, color:C.muted, letterSpacing:1, textTransform:"uppercase" }}>Tax Saved</div>
                 <div style={{ fontSize:16, fontWeight:800, color:C.gold, marginTop:2 }}>{fmt(taxSaving)}</div>
+              </div>
+            )}
+          </div>
+          
+          <div style={{ marginTop:20, borderTop:`1px solid ${C.border}`, paddingTop:14 }}>
+            {!showEmailInput ? (
+              <button 
+                onClick={() => setShowEmailInput(true)}
+                style={{ width:"100%", background:"transparent", border:`1px solid ${C.border}`, color:C.primaryLight, padding:"8px", borderRadius:6, fontSize:12, cursor:"pointer", transition:"all 0.2s" }}
+                onMouseEnter={e => { e.target.style.background=C.card; e.target.style.borderColor=C.primary }}
+                onMouseLeave={e => { e.target.style.background="transparent"; e.target.style.borderColor=C.border }}
+              >
+                📧 Email my Portfolio
+              </button>
+            ) : (
+              <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                <div style={{ display:"flex", gap:6 }}>
+                  <input 
+                    type="email" 
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="Enter your email..."
+                    style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, color:C.text, borderRadius:6, padding:"6px 10px", fontSize:12, outline:"none" }}
+                  />
+                  <button onClick={handleEmailShare} style={{ background:C.primary, color:"#fff", border:"none", borderRadius:6, padding:"6px 12px", fontSize:12, cursor:"pointer" }}>
+                    Send
+                  </button>
+                </div>
+                {emailStatus && <div style={{ fontSize:10, color:emailStatus.includes("Sent") ? C.green : C.red }}>{emailStatus}</div>}
               </div>
             )}
           </div>
