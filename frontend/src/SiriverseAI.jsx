@@ -59,10 +59,13 @@ export default function SiriverseAI() {
   }])
   const [input, setInput]   = useState("")
   const [loading, setLoading] = useState(false)
+  const [isListening, setIsListening] = useState(false)
   const [portfolio, setPortfolio] = useState(null)
   const [healthScore, setHealthScore] = useState(null)
   const [sipAmount, setSipAmount]     = useState(0)
   const [taxSaving, setTaxSaving]     = useState(0)
+  const [projection, setProjection]   = useState(null)
+  const [actions, setActions]         = useState([])
   const [language, setLanguage] = useState("en")
   const [showGoals, setShowGoals] = useState(true)
   const [themeMode, setThemeMode] = useState("dark")
@@ -111,6 +114,29 @@ export default function SiriverseAI() {
     }
   }
 
+  const startListening = () => {
+    if (!('webkitSpeechRecognition' in window)) {
+      alert("Voice input is not supported in this browser. Please use Chrome/Edge.");
+      return;
+    }
+    const recognition = new window.webkitSpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    // Map to BCP-47 for Web Speech API
+    const langMap = { "hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "te": "te-IN", "mr": "mr-IN", "bn": "bn-IN", "en": "en-IN", "hl": "hi-IN" };
+    recognition.lang = langMap[language] || "en-IN";
+    
+    recognition.onstart = () => setIsListening(true);
+    recognition.onend = () => setIsListening(false);
+    recognition.onerror = () => setIsListening(false);
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      setInput(transcript);
+      setTimeout(() => send(transcript), 100);
+    };
+    recognition.start();
+  };
+
   const send = async (text) => {
     const content = (text || input).trim()
     if (!content || loading) return
@@ -142,6 +168,8 @@ export default function SiriverseAI() {
       if (data.health_score) setHealthScore(data.health_score)
       if (data.sip_amount)   setSipAmount(data.sip_amount)
       if (data.tax_saving)   setTaxSaving(data.tax_saving)
+      if (data.projection)   setProjection(data.projection)
+      if (data.actions)      setActions(data.actions)
 
       const clean = data.response || "Something went wrong. Please try again."
       setMessages(prev => [...prev, { role:"assistant", content:clean }])
@@ -264,7 +292,24 @@ export default function SiriverseAI() {
           </div>
 
           {/* INPUT */}
-          <div style={{ padding:"14px 18px", borderTop:`1px solid ${C.border}`, background:C.surface, display:"flex", gap:10, transition: "background 0.3s, border 0.3s" }}>
+          <div style={{ padding:"14px 18px", borderTop:`1px solid ${C.border}`, background:C.surface, display:"flex", gap:10, transition: "background 0.3s, border 0.3s", alignItems:"center" }}>
+            <button 
+              onClick={startListening}
+              style={{
+                background: isListening ? C.red : C.card,
+                border: `1px solid ${isListening ? C.red : C.border}`,
+                borderRadius: "50%",
+                width: 44, height: 44,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                flexShrink: 0, cursor: "pointer",
+                color: isListening ? "#fff" : C.text, fontSize: 18,
+                transition: "all 0.2s",
+                boxShadow: isListening ? `0 0 15px ${C.red}80` : "none"
+              }}
+              title="Voice Input"
+            >
+              🎤
+            </button>
             <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key==="Enter" && !e.shiftKey && send()}
               placeholder="Ask anything about your money, goals, or investments..."
@@ -275,9 +320,10 @@ export default function SiriverseAI() {
           </div>
         </div>
 
-        {/* SIDEBAR */}
-        <div style={{ width:260, background:C.surface, borderLeft:`1px solid ${C.border}`, overflowY:"auto", flexShrink:0, transition: "background 0.3s, border 0.3s" }}>
-          <PortfolioPanel portfolio={portfolio} sip={sipAmount} taxSaving={taxSaving} C={C}/>
+        <div style={{ width:300, background:C.surface, borderLeft:`1px solid ${C.border}`, overflowY:"auto", flexShrink:0, transition: "background 0.3s, border 0.3s" }}>
+          <PortfolioPanel portfolio={portfolio} sip={sipAmount} taxSaving={taxSaving} projection={projection} actions={actions} C={C} onSyncBank={() => {
+            send("SYSTEM_ACTION: User has securely connected HDFC Bank via Account Aggregator. Last month: Swiggy/Zomato ₹8,500, Amazon ₹12,000, Uber ₹4,000, EMI ₹25,000, Salary Credited ₹1,10,000. Give a very brief, friendly, proactive wealth tip about their Swiggy/Amazon spending and how redirecting just half of it to an SIP could help them reach their goals faster.")
+          }}/>
         </div>
       </div>
 

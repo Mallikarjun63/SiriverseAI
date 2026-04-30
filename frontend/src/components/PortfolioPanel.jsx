@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from "react";
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, AreaChart, Area, XAxis } from "recharts";
 import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 
-function CustomTooltip({ active, payload, C }) {
+function CustomTooltip({ active, payload, label, C }) {
   if (!active || !payload?.length) return null
+  const val = payload[0].value
+  const displayVal = val > 1000 ? fmt(val) : `${val}%`
+  const title = payload[0].name || label || "Value"
   return (
     <div style={{ background: C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"8px 12px" }}>
-      <div style={{ color: C.goldLight, fontWeight:600, fontSize:12 }}>{payload[0].name}</div>
-      <div style={{ color: C.text, fontWeight:700, fontSize:14 }}>{payload[0].value}%</div>
+      <div style={{ color: C.goldLight, fontWeight:600, fontSize:12 }}>{title}</div>
+      <div style={{ color: C.text, fontWeight:700, fontSize:14 }}>{displayVal}</div>
     </div>
   )
 }
@@ -21,10 +24,13 @@ function fmt(n) {
   return `₹${n}`
 }
 
-export default function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
+export default function PortfolioPanel({ portfolio, sip, taxSaving, projection, actions, C, onSyncBank }) {
   const [email, setEmail] = useState("")
   const [showEmailInput, setShowEmailInput] = useState(false)
   const [emailStatus, setEmailStatus] = useState("")
+  const [bankSyncStatus, setBankSyncStatus] = useState("idle")
+  const [completedTasks, setCompletedTasks] = useState([])
+  const [marketScenario, setMarketScenario] = useState("neutral") // bear, neutral, bull
   const [marketData, setMarketData] = useState([
     { name: "Nifty 50 Index", value: "13–15%", color: C.primary },
     { name: "Mid Cap 150", value: "16–20%", color: C.gold },
@@ -105,6 +111,29 @@ export default function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
     }
   }
 
+  const handleBankSync = () => {
+    setBankSyncStatus("syncing")
+    setTimeout(() => {
+      setBankSyncStatus("success")
+      if (onSyncBank) onSyncBank()
+    }, 2500)
+  }
+
+  const toggleTask = (id) => {
+    setCompletedTasks(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  }
+
+  const getAdjustedProjection = () => {
+    if (!projection) return null
+    return projection.map((d, i) => {
+      if (i === 0) return d
+      let factor = 1.0
+      if (marketScenario === "bear") factor = 0.85
+      if (marketScenario === "bull") factor = 1.25
+      return { ...d, value: Math.round(d.value * Math.pow(factor, i)) }
+    })
+  }
+
   const btnStyle = { width:"100%", background:"transparent", border:`1px solid ${C.border}`, color:C.primaryLight, padding:"8px", borderRadius:6, fontSize:12, cursor:"pointer", transition:"all 0.2s" };
 
   return (
@@ -147,6 +176,55 @@ export default function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
                 </div>
               )}
             </div>
+
+            {projection && (
+              <div style={{ marginTop:20 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
+                  <div style={{ fontSize:11, color:C.primaryLight, fontWeight:700, letterSpacing:1.2, textTransform:"uppercase" }}>Wealth Time Machine 🚀</div>
+                  <div style={{ display:"flex", gap:4 }}>
+                    {["bear", "neutral", "bull"].map(s => (
+                      <button key={s} onClick={() => setMarketScenario(s)} style={{ background:marketScenario===s?C.primary:C.dim, border:"none", borderRadius:4, padding:"2px 6px", fontSize:9, color:"#fff", cursor:"pointer" }}>
+                        {s === "bear" ? "🐻" : s === "bull" ? "🐂" : "⚖️"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ background:C.card, borderRadius:8, padding:"10px 12px", border:`1px solid ${C.border}` }}>
+                  <ResponsiveContainer width="100%" height={120}>
+                    <AreaChart data={getAdjustedProjection()}>
+                      <defs>
+                        <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={marketScenario==="bear"?C.red:marketScenario==="bull"?C.green:C.blue} stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor={marketScenario==="bear"?C.red:marketScenario==="bull"?C.green:C.blue} stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="year" stroke={C.muted} fontSize={10} tickLine={false} axisLine={false} />
+                      <Tooltip content={<CustomTooltip C={C}/>}/>
+                      <Area type="monotone" dataKey="value" stroke={marketScenario==="bear"?C.red:marketScenario==="bull"?C.green:C.blue} fillOpacity={1} fill="url(#colorValue)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            {actions && actions.length > 0 && (
+              <div style={{ marginTop:20 }}>
+                <div style={{ fontSize:11, color:C.primaryLight, fontWeight:700, letterSpacing:1.2, textTransform:"uppercase", marginBottom:10 }}>Your Action Plan ⚡</div>
+                <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                  {actions.map(a => (
+                    <div key={a.id} onClick={() => toggleTask(a.id)} style={{ display:"flex", gap:10, alignItems:"flex-start", background:C.card, padding:"10px", borderRadius:8, border:`1px solid ${completedTasks.includes(a.id)?C.green:C.border}`, cursor:"pointer", opacity:completedTasks.includes(a.id)?0.6:1, transition:"all 0.2s" }}>
+                      <div style={{ width:16, height:16, borderRadius:4, border:`2px solid ${completedTasks.includes(a.id)?C.green:C.muted}`, background:completedTasks.includes(a.id)?C.green:"transparent", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                        {completedTasks.includes(a.id) && <span style={{ color:"#fff", fontSize:10 }}>✓</span>}
+                      </div>
+                      <div style={{ display:"flex", flexDirection:"column" }}>
+                        <div style={{ fontSize:11, color:C.text, textDecoration:completedTasks.includes(a.id)?"line-through":"none" }}>{a.task}</div>
+                        <div style={{ fontSize:9, color:C.muted, marginTop:2, fontWeight:700 }}>{a.category.toUpperCase()}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           
           <div style={{ marginTop:20, borderTop:`1px solid ${C.border}`, paddingTop:14, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -190,7 +268,28 @@ export default function PortfolioPanel({ portfolio, sip, taxSaving, C }) {
       )}
       {!portfolio && (
         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-          <div style={{ fontSize:11, color:C.primaryLight, fontWeight:700, letterSpacing:1.2, textTransform:"uppercase", marginBottom:4 }}>Live Market Returns</div>
+          <div style={{ background:C.card, borderRadius:8, border:`1px solid ${C.border}`, padding:"12px", display:"flex", flexDirection:"column", gap:8 }}>
+            <div style={{ fontSize:11, color:C.primaryLight, fontWeight:700, letterSpacing:1.2, textTransform:"uppercase" }}>Account Aggregator</div>
+            <div style={{ fontSize:11, color:C.muted }}>Connect your bank for AI-powered proactive spending analysis.</div>
+            {bankSyncStatus === "idle" && (
+              <button onClick={handleBankSync} style={{ ...btnStyle, marginTop:4, background:C.primary, color:"#fff", border:"none" }}>
+                🏦 Securely Connect Bank
+              </button>
+            )}
+            {bankSyncStatus === "syncing" && (
+              <div style={{ fontSize:11, color:C.gold, display:"flex", alignItems:"center", gap:6, marginTop:4 }}>
+                <div style={{ width:10, height:10, borderRadius:"50%", border:`2px solid ${C.gold}`, borderTopColor:"transparent", animation:"spin 1s linear infinite" }}/>
+                Syncing via Sahamati...
+              </div>
+            )}
+            {bankSyncStatus === "success" && (
+              <div style={{ fontSize:11, color:C.green, display:"flex", alignItems:"center", gap:6, marginTop:4 }}>
+                ✅ HDFC Bank Connected
+              </div>
+            )}
+          </div>
+
+          <div style={{ fontSize:11, color:C.primaryLight, fontWeight:700, letterSpacing:1.2, textTransform:"uppercase", marginBottom:4, marginTop: 10 }}>Live Market Returns</div>
           {marketData.map((item, i) => (
             <div key={i} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 10px", background:C.card, borderRadius:8, border:`1px solid ${C.border}` }}>
               <span style={{ fontSize:11, color:C.muted }}>{item.name}</span>

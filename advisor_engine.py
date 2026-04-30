@@ -49,6 +49,20 @@ CRITICAL: After ANY portfolio recommendation, append EXACTLY:
 ```
 Replace values to match your recommendation.
 
+AND ALSO APPEND EXACTLY:
+```projection_json
+[{"year": 2024, "value": 100000}, {"year": 2029, "value": 700000}, {"year": 2034, "value": 2000000}, {"year": 2044, "value": 8000000}]
+```
+Project realistic future values based on their current savings, monthly SIP, and a conservative 10-12% return.
+Replace values to match your recommendation.
+
+FINALLY, APPEND EXACTLY:
+```actions_json
+[{"id": 1, "task": "Start SIP of ₹5,000 in Nifty 50 Index Fund", "category": "Invest"}, {"id": 2, "id": 1, "task": "Increase Emergency Fund to 6 months expenses", "category": "Save"}, {"id": 3, "task": "Submit 80C documents to HR", "category": "Tax"}]
+```
+Create 3 relevant, actionable tasks based on the conversation.
+
+
 ALWAYS end with: "⚠️ This is AI-generated guidance. Please consult a SEBI-registered advisor before investing — find one at sebi.gov.in"
 """
 
@@ -96,6 +110,8 @@ class AdvisorEngine:
             health_score = None
             sip_amount = 0
             tax_saving = 0
+            projection_data = None
+            action_items = None
 
             match = re.search(r"```portfolio_json\\n([\\s\\S]*?)```", raw_content)
             if match:
@@ -108,7 +124,21 @@ class AdvisorEngine:
                 except json.JSONDecodeError:
                     pass
             
-            clean_content = re.sub(r"```portfolio_json[\\s\\S]*?```", "", raw_content).strip()
+            proj_match = re.search(r"```projection_json\\n([\\s\\S]*?)```", raw_content)
+            if proj_match:
+                try:
+                    projection_data = json.loads(proj_match.group(1))
+                except json.JSONDecodeError:
+                    pass
+            
+            actions_match = re.search(r"```actions_json\\n([\\s\\S]*?)```", raw_content)
+            if actions_match:
+                try:
+                    action_items = json.loads(actions_match.group(1))
+                except json.JSONDecodeError:
+                    pass
+            
+            clean_content = re.sub(r"```(?:portfolio|projection|actions)_json[\\s\\S]*?```", "", raw_content).strip()
 
             return {
                 "response": clean_content,
@@ -116,6 +146,8 @@ class AdvisorEngine:
                 "health_score": health_score,
                 "sip_amount": sip_amount,
                 "tax_saving": tax_saving,
+                "projection": projection_data,
+                "actions": action_items,
                 "session_id": session_id,
             }
 
